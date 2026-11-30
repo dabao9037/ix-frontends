@@ -1,0 +1,28 @@
+[Unit]
+Description=TK tk-receiver HTTPS metrics
+After=network-online.target
+Wants=network-online.target
+[Service]
+Type=simple
+User=tk-receiver
+Group=tk-receiver
+ExecStart=/usr/bin/python3 -IB /opt/tk-push/receiver.py
+Restart=on-failure
+RestartSec=3s
+UMask=0077
+NoNewPrivileges=yes
+ProtectSystem=strict
+ProtectHome=yes
+PrivateTmp=yes
+PrivateDevices=yes
+ProtectKernelTunables=yes
+ProtectControlGroups=yes
+RestrictAddressFamilies=AF_INET AF_INET6 AF_UNIX
+TasksMax=48
+MemoryMax=96M
+RuntimeDirectory=tk-receiver
+RuntimeDirectoryMode=0755
+AmbientCapabilities=CAP_NET_BIND_SERVICE
+CapabilityBoundingSet=CAP_NET_BIND_SERVICE
+[Install]
+WantedBy=multi-user.target

@@ -1,0 +1,59 @@
+"""Compatible DNS selector. Caller supplies actual peer IP, never raw ECS/XFF."""
+from contextlib import closing
+import hashlib
+import math
+import sqlite3
+import time
+from common import AGG, FRESH, NODES, ip, number, opendb, readjson
+
+TTL=18000; MAX_ROWS=65536; DB='/var/lib/tk-select/bind.sqlite'
+
+def decide(source,row,nodes,doc,now):
+    # The legacy table stores IPs, not node IDs. Don't inherit another node's
+    # clients on IP reuse; seeded tk1/tk2 predate creation of the registry.
+    existing=row if (row and row[0] in nodes and number(row[1]) and (nodes[row[0]][0] in ('tk1','tk2') or row[1]>=nodes[row[0]][3])) else (None,None)
+    old,stamp=existing; cur=nodes.get(old); entries={}
+    if isinstance(doc,dict) and number(doc.get('sampled')) and 0<=now-doc['sampled']<=FRESH and isinstance(doc.get('nodes'),dict):
+        for host,(nid,state,cap,created) in nodes.items():
+            d=doc['nodes'].get(nid)
+            if (isinstance(d,dict) and d.get('ip')==host and d.get('capacity')==cap and number(d.get('load'))
+                    and all(number(d.get(k)) and 0<=now-d[k]<=FRESH for k in ('ts','received'))):
+                entries[host]=(d['load']/cap, d.get('high'),d.get('low'))
+    available=[h for h in entries if nodes[h][1]=='active']
+    def best(hosts):
+        low=min(entries[h][0] for h in hosts); tied=sorted(h for h in hosts if entries[h][0]==low)
+        return old if old in tied else tied[int.from_bytes(hashlib.sha256(source.encode()).digest()[:8],'big')%len(tied)]
+    if cur and now < stamp+TTL:
+        item=entries.get(old)
+        # Drain never receives new clients, but existing leases survive to expiry.
+        if cur[1]=='active' and stamp<=now and item and item[0]>=.8 and type(item[1]) is int and item[1]>=3:
+            spare=[h for h in available if h!=old and entries[h][0]<=.2 and type(entries[h][2]) is int and entries[h][2]>=3]
+            if spare: return best(spare),True
+        return old,False
+    if available: return best(available),True
+    return (old if cur and cur[1]=='active' else None),False
+
+def choose(source,now=None,dbpath=DB,metpath=AGG,*,nodespath=NODES):
+    source=ip(source)
+    if not source or (now is not None and not number(now)): return None
+    try:
+        with opendb(nodespath) as registry, closing(sqlite3.connect(dbpath,timeout=.4,isolation_level=None)) as db:
+            def select():
+                stamp=time.time() if now is None else now
+                # Always consult live revocation state, including when metrics are stale or absent.
+                nodes={h:(n,s,c,created) for n,h,c,s,token,created in registry.execute("SELECT id,ip,capacity,state,token_hash,created FROM nodes WHERE state IN ('active','draining')") if h and ip(h)==h and number(c) and c>0 and number(created) and (n in ('tk1','tk2') or (isinstance(token,str) and len(token)==64))}
+                reg=db.execute("SELECT 1 FROM sqlite_master WHERE type='table' AND name='bindings'").fetchone()
+                row=db.execute('SELECT host,assigned FROM bindings WHERE source=?',(source,)).fetchone() if reg else None
+                h,w=decide(source,row,nodes,readjson(metpath,4<<20),stamp); return h,w,stamp,row,reg
+            h,w,_,_,_=select()
+            if not w: return h
+            db.execute('BEGIN IMMEDIATE')
+            h,w,stamp,row,reg=select()
+            if not w: return h
+            if not reg: db.execute('CREATE TABLE bindings(source TEXT PRIMARY KEY,host TEXT NOT NULL,assigned REAL NOT NULL) WITHOUT ROWID')
+            if row is None and db.execute('SELECT count(*) FROM bindings').fetchone()[0]>=MAX_ROWS:
+                evicted=db.execute('DELETE FROM bindings WHERE source=(SELECT source FROM bindings WHERE assigned<=? ORDER BY assigned LIMIT 1)',(stamp-TTL,))
+                if not evicted.rowcount: return None
+            db.execute('INSERT INTO bindings(source,host,assigned) VALUES(?,?,?) ON CONFLICT(source) DO UPDATE SET host=excluded.host,assigned=excluded.assigned',(source,h,stamp))
+            db.commit(); return h
+    except (sqlite3.Error,OSError,OverflowError): return None

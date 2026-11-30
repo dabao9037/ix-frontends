@@ -1,0 +1,9 @@
+__pycache__/
+*.pyc
+*.sqlite
+*.sqlite3
+*.db
+*.pem
+*.key
+*.crt
+config.json/

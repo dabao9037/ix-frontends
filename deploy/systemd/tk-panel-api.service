@@ -1,0 +1,22 @@
+[Unit]
+After=network.target
+[Service]
+User=tkpanel
+Group=tkpanel
+NoNewPrivileges=yes
+PrivateTmp=yes
+PrivateDevices=yes
+ProtectSystem=strict
+ProtectHome=yes
+ProtectKernelTunables=yes
+ProtectControlGroups=yes
+RestrictAddressFamilies=AF_UNIX AF_INET AF_INET6
+CapabilityBoundingSet=
+Restart=on-failure
+RestartSec=3
+UMask=0027
+ExecStart=/usr/bin/python3 -B /opt/tk-panel/nodes/receiver.py
+ReadWritePaths=/var/lib/tk-admin /run/tk-panel-metrics
+InaccessiblePaths=/var/lib/tk-admin/admin-auth.sqlite
+[Install]
+WantedBy=multi-user.target

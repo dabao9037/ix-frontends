@@ -1,0 +1,13 @@
+[Unit]
+Description=Restrict inbound SSH (tcp/22) to an IPv4 allowlist
+After=network-pre.target
+Wants=network-pre.target
+
+[Service]
+Type=oneshot
+RemainAfterExit=yes
+ExecStart=/bin/sh -c '/usr/sbin/nft delete table inet ssh_allow 2>/dev/null || true; /usr/sbin/nft -f /etc/ssh-allow/rules.nft'
+ExecStop=/usr/sbin/nft delete table inet ssh_allow
+
+[Install]
+WantedBy=multi-user.target

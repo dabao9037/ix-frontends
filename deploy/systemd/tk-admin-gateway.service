@@ -1,0 +1,18 @@
+[Unit]
+After=network.target
+[Service]
+Type=simple
+ExecStartPre=/opt/tk-panel-gateway/core/usr/sbin/nginx -t -c /etc/tk-panel-gateway/nginx.conf
+ExecStart=/opt/tk-panel-gateway/core/usr/sbin/nginx -c /etc/tk-panel-gateway/nginx.conf -g "daemon off;"
+ExecReload=/bin/kill -HUP $MAINPID
+KillSignal=SIGQUIT
+Restart=on-failure
+RestartSec=2
+PrivateTmp=yes
+ProtectHome=yes
+ProtectSystem=strict
+NoNewPrivileges=yes
+RuntimeDirectory=tk-gateway
+ReadWritePaths=/run/tk-gateway
+[Install]
+WantedBy=multi-user.target

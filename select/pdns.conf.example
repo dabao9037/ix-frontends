@@ -1,0 +1,17 @@
+module-dir=/opt/tk-select/stage/usr/lib/x86_64-linux-gnu/pdns
+launch=pipe,bind
+pipe-command=/opt/tk-select/backend.py
+pipe-abi-version=1
+bind-config=/opt/tk-select/bind-zones.conf
+bind-dnssec-db=/var/lib/powerdns/ix-test/meta.sqlite3
+cache-ttl=0
+query-cache-ttl=0
+negquery-cache-ttl=0
+disable-axfr=yes
+webserver=no
+api=no
+security-poll-suffix=
+local-address=127.0.0.1
+local-port=10539
+socket-dir=/run/tk-pdns-test
+zone-cache-refresh-interval=0

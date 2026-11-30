@@ -1,0 +1,25 @@
+[Unit]
+Description=TK interface collector from authenticated node reports
+After=tk-receiver.service
+[Service]
+User=tk-sampler
+Group=tk-sampler
+ExecStart=/usr/bin/python3 -IB /opt/tk-push/collector.py
+Environment=TK_METRICS_OUTPUT=/run/tk-sampler/metrics.json
+RuntimeDirectory=tk-sampler
+RuntimeDirectoryMode=0755
+Restart=on-failure
+RestartSec=2
+NoNewPrivileges=yes
+ProtectSystem=strict
+ProtectHome=yes
+PrivateTmp=yes
+PrivateDevices=yes
+ProtectKernelTunables=yes
+ProtectControlGroups=yes
+InaccessiblePaths=/etc/tk-sampler
+RestrictAddressFamilies=AF_UNIX
+CapabilityBoundingSet=
+UMask=0077
+[Install]
+WantedBy=multi-user.target

@@ -1,0 +1,21 @@
+# 只锁 22：白名单之外全部丢弃，其他端口不受影响。
+# 用法：
+#   nft -f ssh-allow.nft            # 原子加载
+#   nft delete table inet ssh_allow # 回滚
+# 先在云控制台留一条后路，并保持一个已登录会话。
+table inet ssh_allow {
+	set allow4 {
+		type ipv4_addr
+		flags interval
+		elements = {
+			203.0.113.10,   # 运维出口 1
+			203.0.113.11    # 运维出口 2
+		}
+	}
+
+	chain input {
+		type filter hook input priority -10; policy accept;
+		tcp dport 22 ip saddr @allow4 accept
+		tcp dport 22 drop
+	}
+}
