@@ -53,7 +53,7 @@ def unique(pairs):
 
 # Same contract in the standalone tk2 receiver. Only TCP_COUNTS may be
 # copied to scheduling documents, legacy world-readable files or ledgers.
-TCP_COUNTS = frozenset(('tcp_established', 'tcp_source_ips'))
+TCP_COUNTS = frozenset(('tcp_established', 'tcp_source_ips', 'tcp_client_ips'))
 TCP_DETAILS = frozenset(('tcp_peers', 'tcp_peers_truncated'))
 TCP_FIELDS = TCP_COUNTS | TCP_DETAILS
 

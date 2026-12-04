@@ -16,6 +16,7 @@ def peer_block(m):
             '本次上报未提供有效明细。' if peers is None else '明细已截断，仅显示部分结果。' if m.get('tcp_peers_truncated') else
             '' if peers else '当前无来源连接。')
     n = m['tcp_source_ips']
+    nc = m.get('tcp_client_ips')
     return (f'<details class="peers"><summary>来源 IP 数：<span data-field="tcp_source_ips">{n if n is not None else "未知"}</span> · 明细</summary>'
             f'<div class="peer-body"><p data-field="peer_note"{ "" if note else " hidden"}>{note}</p>'
             f'<ul data-field="peer_list"{ "" if rows else " hidden"}>{"".join(rows)}</ul></div></details>')

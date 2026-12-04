@@ -99,3 +99,22 @@ def rank(hosts, util, counts, source, digest):
         return tied[0]
     idx = int.from_bytes(digest(source.encode()).digest()[:8], 'big') % len(tied)
     return tied[idx]
+
+
+def rank_by_clients(hosts, util, clients, source, digest):
+    """Least connected client IPs first, then least utilized, then hash.
+
+    clients maps host -> distinct client IPs currently connected on service
+    ports. Callers must pass a complete map; partial data is not comparable.
+    """
+    cand = [h for h in hosts if h in util and isinstance(clients.get(h), int)]
+    if not cand:
+        return None
+    low = min(clients[h] for h in cand)
+    tied = sorted(h for h in cand if clients[h] == low)
+    low = min(util[h] for h in tied)
+    tied = sorted(h for h in tied if util[h] == low)
+    if len(tied) == 1:
+        return tied[0]
+    idx = int.from_bytes(digest(source.encode()).digest()[:8], 'big') % len(tied)
+    return tied[idx]

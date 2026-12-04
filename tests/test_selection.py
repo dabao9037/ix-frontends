@@ -67,8 +67,8 @@ class ChooseTests(unittest.TestCase):
         ])
         self.metrics = os.path.join(d, 'metrics.json')
         json.dump({'sampled': NOW, 'nodes': {
-            'n1': {'ip': '203.0.113.10', 'capacity': 10.0, 'load': 0.1, 'ts': NOW, 'received': NOW},
-            'n2': {'ip': '203.0.113.11', 'capacity': 10.0, 'load': 0.2, 'ts': NOW, 'received': NOW},
+            'n1': {'ip': '203.0.113.10', 'capacity': 10.0, 'load': 0.1, 'ts': NOW, 'received': NOW, 'tcp_source_ips': 5},
+            'n2': {'ip': '203.0.113.11', 'capacity': 10.0, 'load': 0.2, 'ts': NOW, 'received': NOW, 'tcp_source_ips': 1},
         }}, open(self.metrics, 'w'))
         self.binds = os.path.join(d, 'bind.sqlite')
         db = sqlite3.connect(self.binds)
@@ -81,7 +81,7 @@ class ChooseTests(unittest.TestCase):
     def tearDown(self):
         self.tmp.cleanup()
 
-    def test_new_client_prefers_empty_node(self):
+    def test_new_client_prefers_fewer_client_ips(self):
         host = policy.choose('8.8.8.8', now=NOW, dbpath=self.binds, metpath=self.metrics,
                              nodespath=self.db, bindpath=self.counts)
         self.assertEqual(host, '203.0.113.11')

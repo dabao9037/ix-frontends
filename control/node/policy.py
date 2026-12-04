@@ -19,7 +19,12 @@ def decide(source,row,nodes,doc,now,counts=None):
             d=doc['nodes'].get(nid)
             if (isinstance(d,dict) and d.get('ip')==host and d.get('capacity')==cap and number(d.get('load'))
                     and all(number(d.get(k)) and 0<=now-d[k]<=FRESH for k in ('ts','received'))):
-                entries[host]=(d['load']/cap, d.get('high'),d.get('low'))
+                clients=d.get('tcp_client_ips')
+                if not isinstance(clients,int):
+                    clients=d.get('tcp_source_ips')
+                if not isinstance(clients,int):
+                    clients=None
+                entries[host]=(d['load']/cap, d.get('high'),d.get('low'),clients)
     available=[h for h in entries if nodes[h][1]=='active']
     def best(hosts):
         low=min(entries[h][0] for h in hosts); tied=sorted(h for h in hosts if entries[h][0]==low)
@@ -32,7 +37,11 @@ def decide(source,row,nodes,doc,now,counts=None):
             if spare: return best(spare),True
         return old,False
     if available:
-        h=bindings.rank(available,{x:entries[x][0] for x in available},counts or {},source,hashlib.sha256)
+        clients={h:entries[h][3] for h in available}
+        if all(isinstance(v,int) for v in clients.values()):
+            h=bindings.rank_by_clients(available,{x:entries[x][0] for x in available},clients,source,hashlib.sha256)
+        else:
+            h=best(available)
         return h,True
     return (old if cur and cur[1]=='active' else None),False
 

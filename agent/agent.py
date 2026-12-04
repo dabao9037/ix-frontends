@@ -82,8 +82,11 @@ def tcp_counts(proc_net=Path('/proc/net')):
     # budget. Keep bounded detail for first-seen peers. If a new port cannot
     # fit, omit that *whole* peer (never publish a misleading subtotal).
     sources, details, pairs = set(), {}, 0
+    clients = set()
     def record(peer, port):
         nonlocal pairs
+        if port >= 1000:
+            clients.add(peer)
         if peer not in sources:
             sources.add(peer)
             if len(details) < MAX_PEERS and pairs < MAX_PORT_PAIRS:
@@ -119,7 +122,8 @@ def tcp_counts(proc_net=Path('/proc/net')):
         peers = [{'ip': str(ipaddress.ip_address(peer)), 'count': sum(ports.values()),
                   'ports': [[port, ports[port]] for port in sorted(ports)]}
                  for peer, ports in sorted(details.items(), key=lambda x: (len(x[0]), x[0]))]
-        result = {'tcp_established': count, 'tcp_source_ips': len(sources), 'tcp_peers': peers}
+        result = {'tcp_established': count, 'tcp_source_ips': len(sources),
+                  'tcp_client_ips': len(clients), 'tcp_peers': peers}
         if len(peers) != len(sources):
             result['tcp_peers_truncated'] = True
         return result

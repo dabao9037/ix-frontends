@@ -220,10 +220,11 @@ def node_stats(mdir, nid, now):
         n=live.get(key)
         return n if type(n) is int and 0<=n<=2**53-1 else None
     sources, established = count('tcp_source_ips'), count('tcp_established')
+    clients = count('tcp_client_ips')
     return {'id':nid,'health':'fresh' if fresh else 'stale' if snap else 'unknown',
             'received':snap['received'] if snap else None,
             'rx_mbps':live.get('rx_mbps'),'tx_mbps':live.get('tx_mbps'),
-            'tcp_established':established,'tcp_source_ips':sources, **peer_stats(live,sources,established)}
+            'tcp_established':established,'tcp_source_ips':sources,'tcp_client_ips':clients, **peer_stats(live,sources,established)}
 
 
 def stats(rows,mdir):
