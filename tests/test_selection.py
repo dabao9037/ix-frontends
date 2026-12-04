@@ -36,7 +36,7 @@ class BindingTests(unittest.TestCase):
             self.assertEqual(bindings.count_active(p, NOW), {})
 
     def test_fresh_filters_stale(self):
-        store = {'hosts': {'a': {'count': 1, 'ts': NOW - 5}, 'b': {'count': 2, 'ts': NOW - 60}}}
+        store = {'hosts': {'a': {'count': 1, 'ts': NOW - 5}, 'b': {'count': 2, 'ts': NOW - 120}}}
         self.assertEqual(bindings.fresh(store, NOW), {'a': 1})
 
     def test_empty_node_beats_idle_but_occupied(self):

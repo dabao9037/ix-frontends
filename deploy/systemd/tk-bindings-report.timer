@@ -2,6 +2,7 @@
 Description=Report active bindings every 5 seconds
 
 [Timer]
+AccuracySec=1s
 OnBootSec=20s
 OnUnitActiveSec=5s
 

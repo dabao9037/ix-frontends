@@ -10,7 +10,7 @@ import sqlite3
 import time
 
 TTL = 5 * 3600
-FRESH = 15
+FRESH = 60
 
 
 def count_active(db_path, now=None, ttl=TTL):
