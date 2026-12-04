@@ -29,8 +29,9 @@ import uuid
 ADDR = ('127.0.0.1', 18113)
 ETC = Path('/etc/tk-receiver')
 RUN = Path('/run/tk-receiver')
-ENDPOINT = b'/v1/nodes/tk2/metrics'
-PRIVATE = Path('/run/tk-peers-private/tk2.json')
+NODE_ID = os.environ.get('TK_NODE_ID', 'tk2')  # one receiver per node id
+ENDPOINT = ('/v1/nodes/%s/metrics' % NODE_ID).encode()
+PRIVATE = Path('/run/tk-peers-private') / (NODE_ID + '.json')
 MAX_HEADER, MAX_BODY, MAX_BOOTS = 8192, 32 * 1024, 8192
 MAX_PEERS, MAX_PORT_PAIRS = 128, 512
 MAX_AGE, AHEAD = 60, 10
@@ -153,7 +154,7 @@ class Store:
         self.private = private
         self.clock = clock
         self.lock = threading.Lock()
-        self.path = directory / 'tk2.json'
+        self.path = directory / (NODE_ID + '.json')
         dbpath = directory / '.replay.sqlite3'
         self.db = sqlite3.connect(dbpath, check_same_thread=False)
         try:
@@ -311,7 +312,7 @@ def main():
     if (not stat.S_ISDIR(mode.st_mode) or mode.st_uid != os.geteuid()
             or mode.st_mode & 0o022 or not mode.st_mode & stat.S_IXOTH):
         raise SystemExit('need service-owned searchable runtime directory')
-    token, ctx = read_token(ETC / 'tk2.token'), tls_context()
+    token, ctx = read_token(ETC / (NODE_ID + '.token')), tls_context()
     with socket.create_server(ADDR, backlog=32) as server:
         store = Store(RUN)
         # No queued user-space handshakes or sockets; backpressure before accept.

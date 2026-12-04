@@ -9,7 +9,7 @@ from pathlib import Path
 
 LOCAL, REMOTE = '203.0.113.10', '203.0.113.11'
 NIC = Path('/sys/class/net/ens5/statistics')
-INPUT = Path('/run/tk-receiver/tk2.json')
+INPUT = Path(os.environ.get('TK_METRICS_INPUT', '/run/tk-receiver/tk2.json'))
 OUTPUT = Path(os.environ.get('TK_METRICS_OUTPUT', '/run/tk-sampler/metrics.json'))
 PERIOD, FRESH, GRACE = 5., 12., 1.25
 

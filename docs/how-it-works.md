@@ -6,6 +6,7 @@
 
 ## 数据从哪来
 
+0. 节点必须先在面板里创建并完成配对（一次性注册码 → 64 位 token），注册表里没有预置节点；解析机自己不例外。
 1. 节点上的 `tk-node-agent` 每 5 秒采样一次非回环网卡的 `rx_bytes` / `tx_bytes`，算出 Mbps；顺带统计本机 ESTABLISHED TCP 数与去重来源。
 2. 通过 HTTPS POST 到控制面 `/v1/nodes/<id>/metrics`，带节点自己的 token。
 3. 接收器校验：token 哈希、`ts` 在 ±60 秒内、body ≤ 2 KB、同一 boot 序号递增。

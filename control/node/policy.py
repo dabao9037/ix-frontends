@@ -10,8 +10,8 @@ TTL=18000; MAX_ROWS=65536; DB='/var/lib/tk-select/bind.sqlite'
 
 def decide(source,row,nodes,doc,now):
     # The legacy table stores IPs, not node IDs. Don't inherit another node's
-    # clients on IP reuse; seeded tk1/tk2 predate creation of the registry.
-    existing=row if (row and row[0] in nodes and number(row[1]) and (nodes[row[0]][0] in ('tk1','tk2') or row[1]>=nodes[row[0]][3])) else (None,None)
+    # clients when an address is reused by a node registered later.
+    existing=row if (row and row[0] in nodes and number(row[1]) and row[1]>=nodes[row[0]][3]) else (None,None)
     old,stamp=existing; cur=nodes.get(old); entries={}
     if isinstance(doc,dict) and number(doc.get('sampled')) and 0<=now-doc['sampled']<=FRESH and isinstance(doc.get('nodes'),dict):
         for host,(nid,state,cap,created) in nodes.items():
@@ -41,7 +41,7 @@ def choose(source,now=None,dbpath=DB,metpath=AGG,*,nodespath=NODES):
             def select():
                 stamp=time.time() if now is None else now
                 # Always consult live revocation state, including when metrics are stale or absent.
-                nodes={h:(n,s,c,created) for n,h,c,s,token,created in registry.execute("SELECT id,ip,capacity,state,token_hash,created FROM nodes WHERE state IN ('active','draining')") if h and ip(h)==h and number(c) and c>0 and number(created) and (n in ('tk1','tk2') or (isinstance(token,str) and len(token)==64))}
+                nodes={h:(n,s,c,created) for n,h,c,s,token,created in registry.execute("SELECT id,ip,capacity,state,token_hash,created FROM nodes WHERE state IN ('active','draining')") if h and ip(h)==h and number(c) and c>0 and number(created) and isinstance(token,str) and len(token)==64}
                 reg=db.execute("SELECT 1 FROM sqlite_master WHERE type='table' AND name='bindings'").fetchone()
                 row=db.execute('SELECT host,assigned FROM bindings WHERE source=?',(source,)).fetchone() if reg else None
                 h,w=decide(source,row,nodes,readjson(metpath,4<<20),stamp); return h,w,stamp,row,reg

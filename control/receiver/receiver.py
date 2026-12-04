@@ -28,7 +28,8 @@ import uuid
 ADDR = ('10.1.0.13', 443)
 ETC = Path('/etc/tk-receiver')
 RUN = Path('/run/tk-receiver')
-ENDPOINT = b'/v1/nodes/tk2/metrics'
+NODE_ID = os.environ.get('TK_NODE_ID', 'tk2')  # one receiver per node id
+ENDPOINT = ('/v1/nodes/%s/metrics' % NODE_ID).encode()
 MAX_HEADER, MAX_BODY, MAX_BOOTS = 8192, 2048, 8192
 MAX_AGE, AHEAD = 60, 10
 WORKERS, DEADLINE = 8, 8
@@ -88,7 +89,7 @@ class Store:
     def __init__(self, directory, clock=time.time):
         self.clock = clock
         self.lock = threading.Lock()
-        self.path = directory / 'tk2.json'
+        self.path = directory / (NODE_ID + '.json')
         dbpath = directory / '.replay.sqlite3'
         self.db = sqlite3.connect(dbpath, check_same_thread=False)
         try:
@@ -238,7 +239,7 @@ def main():
     if (not stat.S_ISDIR(mode.st_mode) or mode.st_uid != os.geteuid()
             or mode.st_mode & 0o022 or not mode.st_mode & stat.S_IXOTH):
         raise SystemExit('need service-owned searchable runtime directory')
-    token, ctx = read_token(ETC / 'tk2.token'), tls_context()
+    token, ctx = read_token(ETC / (NODE_ID + '.token')), tls_context()
     with socket.create_server(ADDR, backlog=32) as server:
         store = Store(RUN)
         # No queued user-space handshakes or sockets; backpressure before accept.

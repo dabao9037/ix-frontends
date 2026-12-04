@@ -16,7 +16,6 @@ from pathlib import Path
 ROOT = Path('/var/lib/tk-admin')
 METRICS = Path('/run/tk-panel-metrics')
 ID = re.compile(r'[a-z][a-z0-9-]{0,31}\Z')
-LEGACY = {'tk1', 'tk2'}
 TTL = 15
 MAX_METRIC_BYTES = 128 * 1024
 KDF = 600_000
@@ -69,9 +68,6 @@ def initialize(root, password):
             if not n.execute("SELECT 1 FROM sqlite_master WHERE type='table' AND name='nodes'").fetchone():
                 n.execute(DDL)
             n.execute('SELECT id,name,ip,capacity,state,token_hash,enroll_hash,enroll_until,created FROM nodes LIMIT 0')
-            for nid,ip in [('tk1','203.0.113.10'),('tk2','203.0.113.11')]:
-                if not n.execute('SELECT 1 FROM nodes WHERE id=? OR ip=?',(nid,ip)).fetchone():
-                    n.execute('INSERT INTO nodes(id,name,ip,capacity,state,token_hash,enroll_hash,enroll_until,created) VALUES(?,?,?,?,?,?,?,?,?)',(nid,nid,ip,10,'active',None,None,None,time.time()))
             n.commit()
         with connection(auth) as a:
             a.execute('BEGIN IMMEDIATE')
@@ -275,7 +271,7 @@ def change(root, mdir, op, f):
         state=row['state']; now=time.time()
         if op=='enable':
             if state not in ('pending','draining'): raise Problem('该节点已启用。',409)
-            if nid not in LEGACY and not row['token_hash']: raise Problem('先完成节点配对，再启用。',409)
+            if not row['token_hash']: raise Problem('先完成节点配对，再启用。',409)
             if not metric(mdir,nid,now): raise Problem('上报缺失或超出 15 秒，请检查采集服务后重试。',409)
             n.execute("UPDATE nodes SET state='active' WHERE id=?",(nid,))
         elif op in ('drain','delete'):
