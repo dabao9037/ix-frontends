@@ -1,0 +1,20 @@
+[Unit]
+Description=TK active-binding aggregator
+After=network.target
+
+[Service]
+User=tkpanel
+Group=tkpanel
+ExecStart=/usr/bin/python3 -B /opt/tk-panel/web/bindingsd.py
+Restart=on-failure
+RestartSec=3
+NoNewPrivileges=yes
+PrivateTmp=yes
+ProtectSystem=strict
+ProtectHome=yes
+RuntimeDirectory=tk-bindings
+ReadWritePaths=/run/tk-bindings
+UMask=0027
+
+[Install]
+WantedBy=multi-user.target

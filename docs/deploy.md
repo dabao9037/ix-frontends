@@ -107,6 +107,22 @@ sh /tmp/install.sh --server https://203.0.113.10 --node ix-b
 装 `/usr/local/lib/tk-node-agent/agent.py`、起 `tk-node-agent.service`。
 节点**只出站**，不监听端口，也不读任何入站流量。
 
+## 4b. 绑定计数（多台解析机时必做）
+
+```bash
+install -d -m 0755 /run/tk-bindings
+install -d -m 0700 /etc/tk-bindings
+head -c 48 /dev/urandom | base64 > /etc/tk-bindings/token && chmod 600 /etc/tk-bindings/token
+
+cp deploy/systemd/tk-bindingsd.service /etc/systemd/system/
+cp deploy/systemd/tk-bindings-report.{service,timer} /etc/systemd/system/
+systemctl daemon-reload
+systemctl enable --now tk-bindingsd tk-bindings-report.timer
+```
+
+单机部署不用起 `bindingsd`：设 `TK_PANEL_URL` 为空，reporter 直接把计数写到 `/run/tk-bindings/counts.json`。
+多机部署时，面板侧起 `bindingsd`，各解析机设 `TK_PANEL_URL=https://<面板>` 并放同一份 token。
+
 ## 5. 验收
 
 ```bash

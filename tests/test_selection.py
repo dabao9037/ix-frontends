@@ -1,0 +1,97 @@
+import hashlib, json, os, sqlite3, sys, tempfile, time, unittest
+from pathlib import Path
+
+sys.path.insert(0, str(Path(__file__).resolve().parents[1] / 'control' / 'node'))
+import bindings  # noqa: E402
+import policy  # noqa: E402
+
+NOW = 1_800_000_000.0
+TOKEN = 'a' * 64
+
+
+def make_db(path, rows):
+    db = sqlite3.connect(path)
+    db.execute('PRAGMA journal_mode=WAL')
+    db.execute('CREATE TABLE nodes(id TEXT PRIMARY KEY, name TEXT, ip TEXT, capacity REAL, state TEXT, token_hash TEXT, created REAL)')
+    db.executemany('INSERT INTO nodes VALUES(?,?,?,?,?,?,?)', rows)
+    db.commit(); db.close()
+
+
+class BindingTests(unittest.TestCase):
+    def test_count_active_respects_ttl(self):
+        with tempfile.TemporaryDirectory() as d:
+            p = os.path.join(d, 'b.sqlite')
+            db = sqlite3.connect(p)
+            db.execute('CREATE TABLE bindings(source TEXT PRIMARY KEY, host TEXT, assigned REAL)')
+            db.executemany('INSERT INTO bindings VALUES(?,?,?)',
+                           [('1.1.1.1', 'a', NOW - 60), ('2.2.2.2', 'a', NOW - 100),
+                            ('3.3.3.3', 'b', NOW - 6 * 3600)])
+            db.commit(); db.close()
+            self.assertEqual(bindings.count_active(p, NOW), {'a': 2})
+
+    def test_count_active_missing_table(self):
+        with tempfile.TemporaryDirectory() as d:
+            p = os.path.join(d, 'empty.sqlite')
+            sqlite3.connect(p).close()
+            self.assertEqual(bindings.count_active(p, NOW), {})
+
+    def test_fresh_filters_stale(self):
+        store = {'hosts': {'a': {'count': 1, 'ts': NOW - 5}, 'b': {'count': 2, 'ts': NOW - 60}}}
+        self.assertEqual(bindings.fresh(store, NOW), {'a': 1})
+
+    def test_empty_node_beats_idle_but_occupied(self):
+        util = {'a': 0.01, 'b': 0.01}
+        counts = {'a': 3}
+        self.assertEqual(bindings.rank(['a', 'b'], util, counts, '9.9.9.9', hashlib.sha256), 'b')
+
+    def test_all_occupied_picks_lowest_count_then_util(self):
+        util = {'a': 0.5, 'b': 0.1, 'c': 0.9}
+        counts = {'a': 4, 'b': 2, 'c': 2}
+        self.assertEqual(bindings.rank(['a', 'b', 'c'], util, counts, '9.9.9.9', hashlib.sha256), 'b')
+
+    def test_hash_is_stable(self):
+        util = {'a': 0.1, 'b': 0.1}
+        first = bindings.rank(['a', 'b'], util, {}, '7.7.7.7', hashlib.sha256)
+        for _ in range(5):
+            self.assertEqual(bindings.rank(['a', 'b'], util, {}, '7.7.7.7', hashlib.sha256), first)
+
+
+class ChooseTests(unittest.TestCase):
+    def setUp(self):
+        self.tmp = tempfile.TemporaryDirectory()
+        d = self.tmp.name
+        self.db = os.path.join(d, 'nodes.sqlite')
+        make_db(self.db, [
+            ('n1', 'n1', '203.0.113.10', 10.0, 'active', TOKEN, NOW - 1000),
+            ('n2', 'n2', '203.0.113.11', 10.0, 'active', TOKEN, NOW - 1000),
+        ])
+        self.metrics = os.path.join(d, 'metrics.json')
+        json.dump({'sampled': NOW, 'nodes': {
+            'n1': {'ip': '203.0.113.10', 'capacity': 10.0, 'load': 0.1, 'ts': NOW, 'received': NOW},
+            'n2': {'ip': '203.0.113.11', 'capacity': 10.0, 'load': 0.2, 'ts': NOW, 'received': NOW},
+        }}, open(self.metrics, 'w'))
+        self.binds = os.path.join(d, 'bind.sqlite')
+        db = sqlite3.connect(self.binds)
+        db.execute('CREATE TABLE bindings(source TEXT PRIMARY KEY, host TEXT, assigned REAL)')
+        db.execute('INSERT INTO bindings VALUES(?,?,?)', ('5.5.5.5', 'n1', NOW - 30))
+        db.commit(); db.close()
+        self.counts = os.path.join(d, 'counts.json')
+        bindings.save(self.counts, {'hosts': {'203.0.113.10': {'count': 1, 'ts': NOW}}})
+
+    def tearDown(self):
+        self.tmp.cleanup()
+
+    def test_new_client_prefers_empty_node(self):
+        host = policy.choose('8.8.8.8', now=NOW, dbpath=self.binds, metpath=self.metrics,
+                             nodespath=self.db, bindpath=self.counts)
+        self.assertEqual(host, '203.0.113.11')
+
+    def test_stale_counts_are_ignored(self):
+        bindings.save(self.counts, {'hosts': {'203.0.113.10': {'count': 1, 'ts': NOW - 120}}})
+        host = policy.choose('8.8.8.8', now=NOW, dbpath=self.binds, metpath=self.metrics,
+                             nodespath=self.db, bindpath=self.counts)
+        self.assertIn(host, ('203.0.113.10', '203.0.113.11'))
+
+
+if __name__ == '__main__':
+    unittest.main()

@@ -1,0 +1,8 @@
+[Unit]
+Description=Report active bindings to the panel
+
+[Service]
+Type=oneshot
+User=tkpanel
+Group=tkpanel
+ExecStart=/usr/bin/python3 -B /opt/tk-panel/nodes/report-bindings.py

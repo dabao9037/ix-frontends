@@ -5,10 +5,11 @@ import math
 import sqlite3
 import time
 from common import AGG, FRESH, NODES, ip, number, opendb, readjson
+import bindings
 
 TTL=18000; MAX_ROWS=65536; DB='/var/lib/tk-select/bind.sqlite'
 
-def decide(source,row,nodes,doc,now):
+def decide(source,row,nodes,doc,now,counts=None):
     # The legacy table stores IPs, not node IDs. Don't inherit another node's
     # clients when an address is reused by a node registered later.
     existing=row if (row and row[0] in nodes and number(row[1]) and row[1]>=nodes[row[0]][3]) else (None,None)
@@ -30,10 +31,12 @@ def decide(source,row,nodes,doc,now):
             spare=[h for h in available if h!=old and entries[h][0]<=.2 and type(entries[h][2]) is int and entries[h][2]>=3]
             if spare: return best(spare),True
         return old,False
-    if available: return best(available),True
+    if available:
+        h=bindings.rank(available,{x:entries[x][0] for x in available},counts or {},source,hashlib.sha256)
+        return h,True
     return (old if cur and cur[1]=='active' else None),False
 
-def choose(source,now=None,dbpath=DB,metpath=AGG,*,nodespath=NODES):
+def choose(source,now=None,dbpath=DB,metpath=AGG,*,nodespath=NODES,bindpath='/run/tk-bindings/counts.json'):
     source=ip(source)
     if not source or (now is not None and not number(now)): return None
     try:
@@ -44,7 +47,8 @@ def choose(source,now=None,dbpath=DB,metpath=AGG,*,nodespath=NODES):
                 nodes={h:(n,s,c,created) for n,h,c,s,token,created in registry.execute("SELECT id,ip,capacity,state,token_hash,created FROM nodes WHERE state IN ('active','draining')") if h and ip(h)==h and number(c) and c>0 and number(created) and isinstance(token,str) and len(token)==64}
                 reg=db.execute("SELECT 1 FROM sqlite_master WHERE type='table' AND name='bindings'").fetchone()
                 row=db.execute('SELECT host,assigned FROM bindings WHERE source=?',(source,)).fetchone() if reg else None
-                h,w=decide(source,row,nodes,readjson(metpath,4<<20),stamp); return h,w,stamp,row,reg
+                counts=bindings.fresh(bindings.load(bindpath), stamp)
+                h,w=decide(source,row,nodes,readjson(metpath,4<<20),stamp,counts); return h,w,stamp,row,reg
             h,w,_,_,_=select()
             if not w: return h
             db.execute('BEGIN IMMEDIATE')
