@@ -19,7 +19,7 @@ ID = re.compile(r'[a-z][a-z0-9-]{0,31}\Z')
 TTL = 15
 MAX_METRIC_BYTES = 128 * 1024
 KDF = 600_000
-DDL = '''CREATE TABLE nodes(id TEXT PRIMARY KEY, name TEXT NOT NULL, ip TEXT UNIQUE, capacity REAL NOT NULL CHECK(capacity>0), state TEXT NOT NULL CHECK(state IN ('pending','active','draining','deleted')), token_hash TEXT, enroll_hash TEXT, enroll_until REAL, created REAL NOT NULL)'''
+DDL = '''CREATE TABLE nodes(id TEXT PRIMARY KEY, name TEXT NOT NULL, ip TEXT UNIQUE, capacity REAL NOT NULL CHECK(capacity>0), weight INTEGER NOT NULL DEFAULT 1, state TEXT NOT NULL CHECK(state IN ('pending','active','draining','deleted')), token_hash TEXT, enroll_hash TEXT, enroll_until REAL, created REAL NOT NULL)'''
 class Problem(Exception):
     def __init__(self, message, status=400):
         super().__init__(message)
@@ -46,6 +46,16 @@ def connection(path, init=False):
         con.close()
 
 
+def migrate_nodes(root):
+    """Additive schema upgrade for existing installs (weight column)."""
+    path = root / 'nodes.sqlite'
+    with connection(path) as n:
+        n.execute('BEGIN IMMEDIATE')
+        if 'weight' not in {r[1] for r in n.execute('PRAGMA table_info(nodes)')}:
+            n.execute('ALTER TABLE nodes ADD COLUMN weight INTEGER NOT NULL DEFAULT 1')
+        n.commit()
+
+
 def initialize(root, password):
     if not 20 <= len(password.encode()) <= 256 or any(not c.isprintable() for c in password):
         raise Problem('管理员密码须为 20–256 字节的可打印字符。')
@@ -68,6 +78,8 @@ def initialize(root, password):
             if not n.execute("SELECT 1 FROM sqlite_master WHERE type='table' AND name='nodes'").fetchone():
                 n.execute(DDL)
             n.execute('SELECT id,name,ip,capacity,state,token_hash,enroll_hash,enroll_until,created FROM nodes LIMIT 0')
+            if 'weight' not in {r[1] for r in n.execute('PRAGMA table_info(nodes)')}:
+                n.execute('ALTER TABLE nodes ADD COLUMN weight INTEGER NOT NULL DEFAULT 1')
             n.commit()
         with connection(auth) as a:
             a.execute('BEGIN IMMEDIATE')
@@ -246,8 +258,15 @@ def capacity(value):
     return float(value)
 
 
+def weightf(value):
+    if not re.fullmatch(r'(?:[1-9][0-9]{0,2})', str(value)) or not 1<=int(value)<=100:
+        raise Problem('权重须为 1–100 的整数。')
+    return int(value)
+
+
 def register(root, f):
     nid,name,ip,cap=f['id'],f['name'].strip(),f['ip'],capacity(f['capacity'])
+    weight=weightf(f.get('weight','1'))
     if not ID.fullmatch(nid): raise Problem('标识须由小写字母开头，只能含小写字母、数字与短横线，最多 32 位。')
     if not 1<=len(name)<=40 or not name.isprintable(): raise Problem('名称须为 1–40 个可打印字符。')
     try:
@@ -257,7 +276,7 @@ def register(root, f):
     except ValueError: raise Problem('请输入可全球路由的单播 IPv4 地址。') from None
     code=secrets.token_urlsafe(24); now=time.time()
     with connection(root/'nodes.sqlite') as n:
-        try: n.execute('INSERT INTO nodes(id,name,ip,capacity,state,token_hash,enroll_hash,enroll_until,created) VALUES(?,?,?,?,?,?,?,?,?)',(nid,name,str(addr),cap,'pending',None,digest(code),now+600,now))
+        try: n.execute('INSERT INTO nodes(id,name,ip,capacity,weight,state,token_hash,enroll_hash,enroll_until,created) VALUES(?,?,?,?,?,?,?,?,?,?)',(nid,name,str(addr),cap,weight,'pending',None,digest(code),now+600,now))
         except sqlite3.IntegrityError: raise Problem('标识或 IPv4 已占用（含已删除记录）；未覆盖原节点。',409) from None
     return code
 
@@ -288,6 +307,7 @@ def change(root, mdir, op, f):
             code=secrets.token_urlsafe(24)
             n.execute('UPDATE nodes SET enroll_hash=?,enroll_until=? WHERE id=?',(digest(code),now+600,nid))
         elif op=='capacity': n.execute('UPDATE nodes SET capacity=? WHERE id=?',(capacity(f['capacity']),nid))
+        elif op=='weight': n.execute('UPDATE nodes SET weight=? WHERE id=?',(weightf(f['weight']),nid))
         else: raise Problem('不支持的操作。')
         n.commit()
     return code

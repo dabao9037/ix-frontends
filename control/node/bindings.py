@@ -74,7 +74,18 @@ def save(path, store):
     os.replace(tmp, path)
 
 
-def rank(hosts, util, counts, source, digest):
+def _near(tied, metric, weights):
+    """Within 10% of the lowest metric, prefer the highest weight."""
+    low=min(metric[h] for h in tied)
+    near=[h for h in tied if metric[h]<=low*1.10+1e-12]
+    if weights:
+        top=max(weights.get(h,1) for h in near)
+        near=[h for h in near if weights.get(h,1)==top]
+    low=min(metric[h] for h in near)
+    return [h for h in near if metric[h]==low]
+
+
+def rank(hosts, util, counts, source, digest, weights=None):
     """Pick a host. Empty nodes first, then lowest utilization, then hash.
 
     hosts: iterable of candidate host strings (already state/freshness filtered)
@@ -95,13 +106,14 @@ def rank(hosts, util, counts, source, digest):
         tied = sorted(h for h in pool if counts.get(h, 0) == low)
         low = min(util[h] for h in tied)
         tied = sorted(h for h in tied if util[h] == low)
+    tied = _near(tied, util, weights)
     if len(tied) == 1:
         return tied[0]
     idx = int.from_bytes(digest(source.encode()).digest()[:8], 'big') % len(tied)
     return tied[idx]
 
 
-def rank_by_clients(hosts, util, clients, source, digest):
+def rank_by_clients(hosts, util, clients, source, digest, weights=None, loads=None):
     """Least connected client IPs first, then least utilized, then hash.
 
     clients maps host -> distinct client IPs currently connected on service
@@ -112,8 +124,8 @@ def rank_by_clients(hosts, util, clients, source, digest):
         return None
     low = min(clients[h] for h in cand)
     tied = sorted(h for h in cand if clients[h] == low)
-    low = min(util[h] for h in tied)
-    tied = sorted(h for h in tied if util[h] == low)
+    metric = loads if loads and all(h in loads for h in tied) else util
+    tied = _near(tied, metric, weights)
     if len(tied) == 1:
         return tied[0]
     idx = int.from_bytes(digest(source.encode()).digest()[:8], 'big') % len(tied)

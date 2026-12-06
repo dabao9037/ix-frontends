@@ -23,7 +23,7 @@ LIVE_JS = Path(__file__).with_name('live.js').read_bytes()
 STATS_PATH=v.P+'stats.json'
 NODE_STATS=re.compile(re.escape(v.P)+r'node/([a-z][a-z0-9-]{0,31})/stats\.json\Z')
 SID='__Secure-tkadmin'; PRE='__Secure-tklogin'
-FIELDS={'login':{'username','password'},'logout':set(),'create':{'id','name','ip','capacity'},'enable':{'id'},'drain':{'id'},'reissue':{'id'},'delete':{'id','confirm'},'capacity':{'id','capacity'}}
+FIELDS={'login':{'username','password'},'logout':set(),'create':{'id','name','ip','capacity','weight'},'enable':{'id'},'drain':{'id'},'reissue':{'id'},'delete':{'id','confirm'},'capacity':{'id','capacity'},'weight':{'id','weight'}}
 
 def cookie(k,val,age): return f'{k}={val}; Path=/tk-admin/; Max-Age={age}; Secure; HttpOnly; SameSite=Strict'
 
@@ -93,7 +93,7 @@ class Handler(BaseHTTPRequestHandler):
             if not csrf: return self.out(303,'',location=v.P)
             if path in ('','login'):
                 with s.connection(root/'nodes.sqlite') as con:
-                    rows=con.execute("SELECT id,name,ip,capacity,state,token_hash IS NOT NULL AS paired FROM nodes WHERE state!='deleted' ORDER BY created,id").fetchall()
+                    rows=con.execute("SELECT id,name,ip,capacity,weight,state,token_hash IS NOT NULL AS paired FROM nodes WHERE state!='deleted' ORDER BY created,id").fetchall()
                 return self.out(200,v.dashboard(rows,md,csrf))
             if path=='new': return self.out(200,v.new(csrf))
             if path.startswith('node/') and s.ID.fullmatch(path[5:]):
@@ -154,6 +154,7 @@ def main():
     auth=root/'admin-auth.sqlite'
     if auth.is_symlink() or not auth.is_file() or auth.stat().st_mode & 0o077: raise SystemExit('管理员数据库缺失或权限不安全，应为 0600。')
     s.migrate_auth(root)
+    s.migrate_nodes(root)
     if args.action=='unlock-ip':
         peer=s.canonical_peer(args.ip)
         with s.connection(auth) as con:

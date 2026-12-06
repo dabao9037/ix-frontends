@@ -12,8 +12,8 @@ TOKEN = 'a' * 64
 def make_db(path, rows):
     db = sqlite3.connect(path)
     db.execute('PRAGMA journal_mode=WAL')
-    db.execute('CREATE TABLE nodes(id TEXT PRIMARY KEY, name TEXT, ip TEXT, capacity REAL, state TEXT, token_hash TEXT, created REAL)')
-    db.executemany('INSERT INTO nodes VALUES(?,?,?,?,?,?,?)', rows)
+    db.execute('CREATE TABLE nodes(id TEXT PRIMARY KEY, name TEXT, ip TEXT, capacity REAL, weight INTEGER NOT NULL DEFAULT 1, state TEXT, token_hash TEXT, created REAL)')
+    db.executemany('INSERT INTO nodes VALUES(?,?,?,?,?,?,?,?)', rows)
     db.commit(); db.close()
 
 
@@ -62,8 +62,8 @@ class ChooseTests(unittest.TestCase):
         d = self.tmp.name
         self.db = os.path.join(d, 'nodes.sqlite')
         make_db(self.db, [
-            ('n1', 'n1', '203.0.113.10', 10.0, 'active', TOKEN, NOW - 1000),
-            ('n2', 'n2', '203.0.113.11', 10.0, 'active', TOKEN, NOW - 1000),
+            ('n1', 'n1', '203.0.113.10', 10.0, 1, 'active', TOKEN, NOW - 1000),
+            ('n2', 'n2', '203.0.113.11', 10.0, 1, 'active', TOKEN, NOW - 1000),
         ])
         self.metrics = os.path.join(d, 'metrics.json')
         json.dump({'sampled': NOW, 'nodes': {
@@ -127,6 +127,31 @@ class ChooseTests(unittest.TestCase):
         host = policy.choose('5.5.5.5', now=NOW, dbpath=self.binds, metpath=self.metrics,
                              nodespath=self.db, bindpath=self.counts, reportpath=rd)
         self.assertEqual(host, '203.0.113.10')
+
+
+    def test_weight_breaks_near_load_ties(self):
+        util = {'a': 0.20, 'b': 0.21}
+        clients = {'a': 2, 'b': 2}
+        loads = {'a': 2.0, 'b': 2.1}
+        self.assertEqual(bindings.rank_by_clients(['a', 'b'], util, clients, '9.9.9.9',
+                                                   hashlib.sha256, weights={'a': 1, 'b': 10},
+                                                   loads=loads), 'b')
+
+    def test_weight_cannot_override_load_gap(self):
+        util = {'a': 0.20, 'b': 0.50}
+        clients = {'a': 2, 'b': 2}
+        loads = {'a': 2.0, 'b': 5.0}
+        self.assertEqual(bindings.rank_by_clients(['a', 'b'], util, clients, '9.9.9.9',
+                                                   hashlib.sha256, weights={'a': 1, 'b': 10},
+                                                   loads=loads), 'a')
+
+    def test_equal_weight_falls_back_to_lower_load(self):
+        util = {'a': 0.20, 'b': 0.21}
+        clients = {'a': 2, 'b': 2}
+        loads = {'a': 2.0, 'b': 2.1}
+        self.assertEqual(bindings.rank_by_clients(['a', 'b'], util, clients, '9.9.9.9',
+                                                   hashlib.sha256, weights={'a': 5, 'b': 5},
+                                                   loads=loads), 'a')
 
 
 if __name__ == '__main__':
