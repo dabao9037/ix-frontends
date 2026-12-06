@@ -42,7 +42,8 @@ def decide(source,row,nodes,doc,now,counts=None,live=None):
             if available: return best(available),True
             return None,False
         # Drain never receives new clients, but existing leases survive to expiry.
-        if cur[1]=='active' and stamp<=now and item and item[0]>=.8 and type(item[1]) is int and item[1]>=3:
+        if (cur[1]=='active' and stamp<=now and item and item[0]>=.8 and type(item[1]) is int and item[1]>=3
+                and type(item[3]) is int and item[3]>=2):
             spare=[h for h in available if h!=old and entries[h][0]<=.2 and type(entries[h][2]) is int and entries[h][2]>=3]
             if spare: return best(spare),True
         return old,False

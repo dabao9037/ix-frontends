@@ -154,5 +154,29 @@ class ChooseTests(unittest.TestCase):
                                                    loads=loads), 'a')
 
 
+class TransferTests(unittest.TestCase):
+    def _doc(self, clients_a):
+        return {'sampled': NOW, 'nodes': {
+            'a': {'ip': '203.0.113.10', 'capacity': 10.0, 'load': 9.0, 'ts': NOW, 'received': NOW,
+                  'high': 3, 'low': 0, 'tcp_client_ips': clients_a},
+            'b': {'ip': '203.0.113.11', 'capacity': 10.0, 'load': 1.0, 'ts': NOW, 'received': NOW,
+                  'high': 0, 'low': 3, 'tcp_client_ips': 0},
+        }}
+
+    def _nodes(self):
+        return {'203.0.113.10': ('a', 'active', 10.0, NOW - 1000, 1),
+                '203.0.113.11': ('b', 'active', 10.0, NOW - 1000, 1)}
+
+    def test_last_client_is_not_moved(self):
+        host, persist = policy.decide('5.5.5.5', ('203.0.113.10', NOW - 100), self._nodes(),
+                                      self._doc(1), NOW, None, {'a': True, 'b': True})
+        self.assertEqual((host, persist), ('203.0.113.10', False))
+
+    def test_move_when_one_client_remains(self):
+        host, persist = policy.decide('5.5.5.5', ('203.0.113.10', NOW - 100), self._nodes(),
+                                      self._doc(2), NOW, None, {'a': True, 'b': True})
+        self.assertEqual((host, persist), ('203.0.113.11', True))
+
+
 if __name__ == '__main__':
     unittest.main()
