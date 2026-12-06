@@ -14,9 +14,9 @@ def reply(parts):
     if zid not in (-1,ZID) or name not in STATIC: return []
     rows=[(t,ttl,data) for t,ttl,data in STATIC[name] if kind in (t,'ANY')]
     if name==ZONE and kind in ('A','ANY') and source not in ('0.0.0.0','::'):
-        selected=choose(source)
-        if not selected: raise RuntimeError('selection unavailable')
-        rows.append(('A',30,selected))
+        try: selected=choose(source)
+        except Exception: selected=None
+        if selected: rows.append(('A',30,selected))
     return ['DATA\t%s\tIN\t%s\t%d\t%d\t%s'%(parts[1],t,ttl,ZID,data) for t,ttl,data in rows]
 
 if sys.stdin.readline().rstrip()!='HELO\t1': sys.exit(1)

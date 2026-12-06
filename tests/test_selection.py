@@ -83,14 +83,50 @@ class ChooseTests(unittest.TestCase):
 
     def test_new_client_prefers_fewer_client_ips(self):
         host = policy.choose('8.8.8.8', now=NOW, dbpath=self.binds, metpath=self.metrics,
-                             nodespath=self.db, bindpath=self.counts)
+                             nodespath=self.db, bindpath=self.counts, reportpath=None)
         self.assertEqual(host, '203.0.113.11')
 
     def test_stale_counts_are_ignored(self):
         bindings.save(self.counts, {'hosts': {'203.0.113.10': {'count': 1, 'ts': NOW - 120}}})
         host = policy.choose('8.8.8.8', now=NOW, dbpath=self.binds, metpath=self.metrics,
-                             nodespath=self.db, bindpath=self.counts)
+                             nodespath=self.db, bindpath=self.counts, reportpath=None)
         self.assertIn(host, ('203.0.113.10', '203.0.113.11'))
+
+
+    def _reports(self, ages):
+        d = os.path.join(self.tmp.name, 'reports')
+        os.makedirs(d, exist_ok=True)
+        for nid, age in ages.items():
+            p = os.path.join(d, nid + '.json')
+            open(p, 'w').write('{}')
+            os.utime(p, (NOW - age, NOW - age))
+        return d
+
+    def _bind(self, source, host):
+        db = sqlite3.connect(self.binds)
+        db.execute('INSERT OR REPLACE INTO bindings VALUES(?,?,?)', (source, host, NOW - 30))
+        db.commit(); db.close()
+
+    def test_missed_report_revokes_lease(self):
+        self._bind('5.5.5.5', '203.0.113.10')
+        rd = self._reports({'n1': 30, 'n2': 1})
+        host = policy.choose('5.5.5.5', now=NOW, dbpath=self.binds, metpath=self.metrics,
+                             nodespath=self.db, bindpath=self.counts, reportpath=rd)
+        self.assertEqual(host, '203.0.113.11')
+
+    def test_all_silent_returns_none(self):
+        self._bind('5.5.5.5', '203.0.113.10')
+        rd = self._reports({'n1': 30, 'n2': 30})
+        host = policy.choose('5.5.5.5', now=NOW, dbpath=self.binds, metpath=self.metrics,
+                             nodespath=self.db, bindpath=self.counts, reportpath=rd)
+        self.assertIsNone(host)
+
+    def test_recovered_report_is_selectable_again(self):
+        self._bind('5.5.5.5', '203.0.113.10')
+        rd = self._reports({'n1': 1, 'n2': 60})
+        host = policy.choose('5.5.5.5', now=NOW, dbpath=self.binds, metpath=self.metrics,
+                             nodespath=self.db, bindpath=self.counts, reportpath=rd)
+        self.assertEqual(host, '203.0.113.10')
 
 
 if __name__ == '__main__':
