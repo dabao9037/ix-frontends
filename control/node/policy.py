@@ -10,7 +10,7 @@ import bindings
 
 TTL=18000; MAX_ROWS=65536; DB='/var/lib/tk-select/bind.sqlite'
 # A node that misses one 5s report is unusable; 2s covers scheduling jitter.
-LIVE=7
+LIVE=15
 
 def decide(source,row,nodes,doc,now,counts=None,live=None):
     # The legacy table stores IPs, not node IDs. Don't inherit another node's

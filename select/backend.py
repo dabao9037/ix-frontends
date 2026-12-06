@@ -16,7 +16,7 @@ def reply(parts):
     if name==ZONE and kind in ('A','ANY') and source not in ('0.0.0.0','::'):
         try: selected=choose(source)
         except Exception: selected=None
-        if selected: rows.append(('A',30,selected))
+        if selected: rows.append(('A',120,selected))
     return ['DATA\t%s\tIN\t%s\t%d\t%d\t%s'%(parts[1],t,ttl,ZID,data) for t,ttl,data in rows]
 
 if sys.stdin.readline().rstrip()!='HELO\t1': sys.exit(1)
