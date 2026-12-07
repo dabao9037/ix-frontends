@@ -30,6 +30,16 @@
 
 早期实现（`control/receiver/collector.py`，保留作回退）用另一套判据：两台网卡 Mbps 直接比，当前 ≥ 8 Mbps、另一台 ≤ 2 Mbps，连续 3 个 5 秒窗口才提前切。两种实现的粘性都是 5 小时。
 
+## 本机监控
+
+每台前置跑 `control/node/monitor.py`（unit `tk-monitor.service`），每 30 秒采一次网卡收发和到权威 NS 的 DNS 往返：
+
+- 带宽利用率 ≥80% 连续 3 次、或 ≥95% 一次，记 `bw_high` / `bw_crit`，回落记 `bw_ok`；
+- DNS 往返 >300ms 记 `dns_slow`，超时记 `dns_timeout`，恢复记 `dns_ok`；
+- 只在状态变化时写一条 JSON 到 journald，不逐次刷；`journalctl -u tk-monitor -f` 看实时。
+
+配置在 `/etc/tk-monitor.json`（id、iface、capacity、dns、zone），容量改了要同步。
+
 ## 数据模型
 
 `/var/lib/tk-admin/nodes.sqlite`：
